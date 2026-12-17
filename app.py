@@ -16,9 +16,6 @@ app = Flask(__name__)
 
 KENANGA_SOURCE = "https://www.kenangainvestors.com.my/fund-list"
 HALOGEN_SOURCE = "https://www.halogen.my/fund/price/"
-# KenWealth's public unit-trust pricing table includes Halogen Capital funds.
-# This is a clearly labelled fallback, not represented as Halogen's own website.
-HALOGEN_FALLBACK_SOURCE = "https://www.kenanga.com.my/ms/platform-dalam-talian/kenwealth/pricing-rates/unit-trusts/page/19/"
 
 KENANGA_MAPPING = {
     "Kenanga Growth Fund": ["Kenanga Growth Fund"],
@@ -306,45 +303,35 @@ def extract_halogen(html):
     return results
 
 
-def extract_halogen_kenwealth_fallback(html):
-    """Read exact Halogen fund rows from KenWealth's published unit-trust price table."""
-    soup = BeautifulSoup(html, "html.parser")
-    aliases = {norm(alias): name for name, values in HALOGEN_MAPPING.items() for alias in values}
-    results = {}
-    for table in soup.find_all("table"):
-        headers = []
-        for row in table.find_all("tr")[:3]:
-            cells = row.find_all(["th", "td"], recursive=False)
-            labels = [norm(cell.get_text(" ", strip=True)) for cell in cells]
-            if "fund" in labels and "nav" in labels and "date" in labels:
-                headers = labels
-                break
-        if not headers:
-            continue
-        fund_idx = headers.index("fund")
-        nav_idx = headers.index("nav")
-        date_idx = headers.index("date")
-        provider_idx = headers.index("provider") if "provider" in headers else None
-        for row in table.find_all("tr"):
-            texts = [cell.get_text(" ", strip=True) for cell in row.find_all(["td", "th"], recursive=False)]
-            if max(fund_idx, nav_idx, date_idx) >= len(texts):
-                continue
-            display = aliases.get(norm(texts[fund_idx]))
-            if not display:
-                continue
-            if provider_idx is not None and (provider_idx >= len(texts) or "halogen" not in norm(texts[provider_idx])):
-                continue
-            record = _record_from_mapping(display, texts[date_idx], texts[nav_idx], "Kenanga KenWealth (Halogen fund listing)")
-            if record:
-                results[display] = record
-    return results
-
-
 
 def _halogen_post(name, payload=None):
-    headers = {"Content-Type": "application/json", "Origin": "https://halogen.my", "Referer": "https://halogen.my/", "User-Agent": HEADERS["User-Agent"]}
-    body = {"name": name, "payloadJSON": json.dumps(payload or {}, separators=(",", ":"))}
-    response = requests.post(HALOGEN_API_URL, json=body, headers=headers, timeout=(8, 25))
+    """Call Halogen's official API using the request headers observed on its website."""
+    headers = {
+        "Accept": "*/*",
+        "Content-Type": "application/json; charset=utf-8",
+        "Origin": "https://halogen.my",
+        "Referer": "https://halogen.my/",
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/159.0.0.0 Safari/537.36"
+        ),
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-site",
+    }
+    body = {
+        "name": name,
+        "payloadJSON": json.dumps(
+            payload or {}, separators=(",", ":"), ensure_ascii=False
+        ),
+    }
+    response = requests.post(
+        HALOGEN_API_URL,
+        data=json.dumps(body, separators=(",", ":"), ensure_ascii=False),
+        headers=headers,
+        timeout=(10, 30),
+    )
     response.raise_for_status()
     data = response.json()
     if isinstance(data, dict) and data.get("error"):
