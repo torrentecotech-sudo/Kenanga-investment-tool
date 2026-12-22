@@ -306,11 +306,17 @@ def extract_halogen(html):
 
 def _halogen_post(name, payload=None):
     """Call Halogen's official API using the request headers observed on its website."""
+    # Match the request headers observed in the successful official Halogen
+    # website Network capture. Keep this change isolated to Halogen requests.
     headers = {
         "Accept": "*/*",
+        "Accept-Language": "en-US,en;q=0.9",
         "Content-Type": "application/json; charset=utf-8",
         "Origin": "https://halogen.my",
         "Referer": "https://halogen.my/",
+        "sec-ch-ua": '"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": '"macOS"',
         "User-Agent": (
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
             "AppleWebKit/537.36 (KHTML, like Gecko) "
